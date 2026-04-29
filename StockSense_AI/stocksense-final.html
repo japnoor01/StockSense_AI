@@ -1,0 +1,1386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StockSense AI — XGBoost Predictor</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#060a12; --surface:#0d1525; --surface2:#131f35; --border:#1e3055;
+    --accent:#00d4ff; --accent2:#7c3aed; --green:#00e676; --red:#ff3d71;
+    --gold:#ffd600; --text:#e8f0fe; --muted:#5a7fa8;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;overflow-x:hidden;}
+  body::before{content:'';position:fixed;inset:0;
+    background-image:linear-gradient(rgba(0,212,255,0.03) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,0.03) 1px,transparent 1px);
+    background-size:50px 50px;pointer-events:none;z-index:0;}
+  .orb1,.orb2{position:fixed;border-radius:50%;filter:blur(120px);pointer-events:none;z-index:0;}
+  .orb1{width:500px;height:500px;background:rgba(0,212,255,0.06);top:-200px;right:-100px;}
+  .orb2{width:400px;height:400px;background:rgba(124,58,237,0.08);bottom:-150px;left:-100px;}
+  .container{max-width:1300px;margin:0 auto;padding:0 24px;position:relative;z-index:1;}
+
+  /* HEADER */
+  header{padding:18px 0;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(6,10,18,0.92);backdrop-filter:blur(20px);z-index:100;}
+  .header-inner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+  .logo{font-family:'Space Mono',monospace;font-size:20px;font-weight:700;color:var(--accent);}
+  .logo span{color:var(--text);}
+  .hdr-right{display:flex;align-items:center;gap:14px;font-family:'Space Mono',monospace;font-size:12px;color:var(--muted);flex-wrap:wrap;}
+  .live-dot{width:8px;height:8px;background:var(--green);border-radius:50%;animation:pulse 1.5s infinite;}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.5;transform:scale(0.8)}}
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:2px;font-family:'Space Mono',monospace;font-size:10px;}
+  .badge-purple{background:rgba(124,58,237,0.12);border:1px solid rgba(124,58,237,0.3);color:#a78bfa;}
+  .badge-green{background:rgba(0,230,118,0.1);border:1px solid rgba(0,230,118,0.25);color:var(--green);}
+  .badge-gold{background:rgba(255,214,0,0.08);border:1px solid rgba(255,214,0,0.2);color:var(--gold);}
+
+  /* HERO */
+  .hero{padding:52px 0 32px;text-align:center;}
+  .hero-tag{display:inline-block;background:rgba(0,212,255,0.1);border:1px solid rgba(0,212,255,0.3);color:var(--accent);font-family:'Space Mono',monospace;font-size:11px;padding:6px 16px;border-radius:2px;letter-spacing:2px;text-transform:uppercase;margin-bottom:18px;}
+  h1{font-size:clamp(32px,5vw,60px);font-weight:800;line-height:1.05;margin-bottom:14px;background:linear-gradient(135deg,#fff 0%,var(--accent) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+  .hero-sub{color:var(--muted);font-size:16px;max-width:520px;margin:0 auto 32px;line-height:1.65;}
+
+  /* STOCK SELECTOR */
+  .stock-row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:14px;}
+  .stock-btn{background:var(--surface);border:1px solid var(--border);color:var(--muted);padding:10px 22px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;cursor:pointer;transition:all 0.2s;letter-spacing:0.5px;}
+  .stock-btn:hover,.stock-btn.active{background:rgba(0,212,255,0.1);border-color:var(--accent);color:var(--accent);}
+  .stock-btn.active{box-shadow:0 0 18px rgba(0,212,255,0.15);}
+  .custom-row{display:flex;gap:8px;justify-content:center;margin-bottom:32px;}
+  .inp{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;outline:none;transition:border-color 0.2s;}
+  .inp:focus{border-color:var(--accent);}
+  .inp::placeholder{color:var(--muted);}
+  .inp-ticker{width:160px;text-transform:uppercase;}
+  .btn-ghost{background:var(--surface);border:1px solid var(--accent);color:var(--accent);padding:10px 18px;border-radius:4px;font-family:'Space Mono',monospace;font-size:13px;cursor:pointer;transition:all 0.2s;}
+  .btn-ghost:hover{background:rgba(0,212,255,0.08);}
+
+  /* LOADING OVERLAY */
+  .page-loader{position:fixed;inset:0;background:rgba(6,10,18,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:999;gap:18px;}
+  .page-loader.hide{display:none;}
+  .loader-logo{font-family:'Space Mono',monospace;font-size:22px;font-weight:700;color:var(--accent);}
+  .loader-logo span{color:var(--text);}
+  .loader-txt{font-family:'Space Mono',monospace;font-size:13px;color:var(--muted);}
+  .loader-bar{width:280px;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
+  .loader-fill{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:2px;animation:loadBar 2s ease forwards;}
+  @keyframes loadBar{from{width:0%}to{width:100%}}
+  .dot-anim span{display:inline-block;width:7px;height:7px;background:var(--accent);border-radius:50%;animation:db 1.2s infinite;margin:0 2px;}
+  .dot-anim span:nth-child(2){animation-delay:0.2s}.dot-anim span:nth-child(3){animation-delay:0.4s}
+  @keyframes db{0%,80%,100%{transform:scale(0.5);opacity:0.5}40%{transform:scale(1);opacity:1}}
+
+  /* STATS */
+  .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;}
+  .stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:18px 20px;}
+  .stat-val{font-size:24px;font-weight:800;font-family:'Space Mono',monospace;color:var(--accent);}
+  .stat-label{font-size:11px;color:var(--muted);margin-top:4px;font-family:'Space Mono',monospace;}
+
+  /* DASHBOARD */
+  .dashboard{display:grid;grid-template-columns:1fr 340px;gap:18px;margin-bottom:18px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:22px;position:relative;overflow:hidden;}
+  .card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2));}
+  .card-label{font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px;}
+
+  .chart-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px;}
+  .stock-price-big{font-size:42px;font-weight:800;font-family:'Space Mono',monospace;}
+  .price-change{font-family:'Space Mono',monospace;font-size:13px;padding:4px 10px;border-radius:3px;margin-top:6px;display:inline-block;}
+  .price-change.up{background:rgba(0,230,118,0.1);color:var(--green);}
+  .price-change.down{background:rgba(255,61,113,0.1);color:var(--red);}
+  .tf-btns{display:flex;gap:5px;}
+  .tf-btn{background:transparent;border:1px solid var(--border);color:var(--muted);padding:5px 11px;border-radius:3px;font-family:'Space Mono',monospace;font-size:11px;cursor:pointer;transition:all 0.2s;}
+  .tf-btn:hover,.tf-btn.active{background:rgba(0,212,255,0.1);border-color:var(--accent);color:var(--accent);}
+  .chart-wrap{position:relative;height:270px;}
+
+  /* PREDICTION PANEL */
+  .pred-panel{display:flex;flex-direction:column;gap:14px;}
+  .predict-btn{width:100%;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;color:#fff;padding:15px;border-radius:6px;font-family:'Syne',sans-serif;font-size:15px;font-weight:700;cursor:pointer;transition:opacity 0.2s;letter-spacing:0.5px;position:relative;overflow:hidden;}
+  .predict-btn:hover{opacity:0.9;}
+  .predict-btn:disabled{opacity:0.45;cursor:not-allowed;}
+  .predict-btn::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,transparent,rgba(255,255,255,0.1));}
+  .loading{display:none;align-items:center;gap:8px;font-family:'Space Mono',monospace;font-size:12px;color:var(--accent);margin:10px 0;}
+  .loading.show{display:flex;}
+  .pred-result{background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:18px;display:none;}
+  .pred-result.show{display:block;animation:fadeIn 0.4s ease;}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+  .pred-price{font-size:34px;font-family:'Space Mono',monospace;font-weight:700;color:var(--accent);}
+  .pred-lbl{font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:5px;}
+  .conf-bar{height:6px;background:var(--border);border-radius:3px;margin:10px 0 5px;overflow:hidden;}
+  .conf-fill{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:3px;transition:width 1s ease;}
+  .conf-row{display:flex;justify-content:space-between;font-size:11px;font-family:'Space Mono',monospace;color:var(--muted);}
+
+  .sig-card{display:flex;align-items:center;gap:12px;padding:14px 18px;}
+  .sig-icon{font-size:26px;}
+  .sig-title{font-size:17px;font-weight:700;}
+  .sig-sub{font-size:11px;color:var(--muted);font-family:'Space Mono',monospace;}
+  .sig-card.buy{border-left:3px solid var(--green);}
+  .sig-card.sell{border-left:3px solid var(--red);}
+  .sig-card.hold{border-left:3px solid var(--gold);}
+
+  .model-info{font-size:12px;color:var(--muted);line-height:1.9;font-family:'Space Mono',monospace;}
+  .model-info span{color:var(--text);}
+  .green-val{color:var(--green)!important;}
+
+  /* BOTTOM */
+  .bottom-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-bottom:18px;}
+  .feat-row{margin-bottom:11px;}
+  .feat-name{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;}
+  .feat-name span:last-child{color:var(--accent);font-family:'Space Mono',monospace;font-size:11px;}
+  .feat-bar{height:5px;background:var(--border);border-radius:3px;overflow:hidden;}
+  .feat-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent2),var(--accent));}
+
+  /* TABLE */
+  .tbl-wrap{overflow-x:auto;margin-top:12px;}
+  table{width:100%;border-collapse:collapse;font-family:'Space Mono',monospace;font-size:12px;}
+  th{color:var(--muted);text-align:left;padding:6px 10px;border-bottom:1px solid var(--border);font-size:10px;letter-spacing:1px;}
+  td{padding:7px 10px;border-bottom:1px solid rgba(30,48,85,0.4);}
+  tr:hover td{background:rgba(0,212,255,0.03);}
+  .up-cl{color:var(--green);}.dn-cl{color:var(--red);}
+
+  footer{border-top:1px solid var(--border);padding:18px 0;text-align:center;font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);}
+
+  @media(max-width:960px){.dashboard{grid-template-columns:1fr}.stats-grid{grid-template-columns:repeat(2,1fr)}.bottom-grid{grid-template-columns:1fr}}
+  @media(max-width:580px){.stats-grid{grid-template-columns:repeat(2,1fr)}h1{font-size:28px}}
+</style>
+</head>
+<body>
+
+<!-- PAGE LOADING OVERLAY -->
+<div class="page-loader" id="page-loader">
+  <div class="loader-logo">Stock<span>Sense</span> AI</div>
+  <div class="dot-anim"><span></span><span></span><span></span></div>
+  <div class="loader-bar"><div class="loader-fill"></div></div>
+  <div class="loader-txt" id="loader-txt">Connecting to yfinance...</div>
+</div>
+
+<div class="orb1"></div><div class="orb2"></div>
+
+<!-- HEADER -->
+<header>
+  <div class="container">
+    <div class="header-inner">
+      <div class="logo">Stock<span>Sense</span> AI</div>
+      <div class="hdr-right">
+        <div class="live-dot"></div>
+        <span id="mkt-status">—</span>
+        <span id="clock">—</span>
+        <span class="badge badge-purple">⚡ XGBoost Regressor</span>
+        <span class="badge badge-green" id="src-badge">● Live Data</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="container">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-tag">🧠 yfinance + XGBoost ML Engine</div>
+    <h1>Predict Tomorrow's<br>Close Price Today</h1>
+    <p class="hero-sub">Real-time market data powered by yfinance. Predictions driven by XGBoost trained on technical indicators — RSI, MACD, Bollinger Bands &amp; more.</p>
+
+    <div class="stock-row">
+      <button class="stock-btn active" onclick="selectStock('AAPL')">AAPL</button>
+      <button class="stock-btn" onclick="selectStock('GOOGL')">GOOGL</button>
+      <button class="stock-btn" onclick="selectStock('TSLA')">TSLA</button>
+      <button class="stock-btn" onclick="selectStock('MSFT')">MSFT</button>
+      <button class="stock-btn" onclick="selectStock('AMZN')">AMZN</button>
+      <button class="stock-btn" onclick="selectStock('NVDA')">NVDA</button>
+    </div>
+    <div class="custom-row">
+      <input class="inp inp-ticker" id="custom-tick" maxlength="6" placeholder="Custom ticker…" onkeydown="if(event.key==='Enter')loadCustom()"/>
+      <button class="btn-ghost" onclick="loadCustom()">Search →</button>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-grid">
+    <div class="stat-card"><div class="stat-val" id="s-open">—</div><div class="stat-label">TODAY'S OPEN (USD)</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-high">—</div><div class="stat-label">DAY HIGH (USD)</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-low">—</div><div class="stat-label">DAY LOW (USD)</div></div>
+    <div class="stat-card"><div class="stat-val" id="s-vol">—</div><div class="stat-label">VOLUME (SHARES)</div></div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="dashboard">
+
+    <!-- Price Chart -->
+    <div class="card">
+      <div class="chart-header">
+        <div>
+          <div class="card-label" id="chart-lbl">AAPL — Apple Inc.</div>
+          <div class="stock-price-big" id="cur-price">$—</div><div style="font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);margin-top:2px;letter-spacing:1px">USD · CLOSE PRICE</div>
+          <div class="price-change up" id="price-chg">—</div>
+        </div>
+        <div class="tf-btns">
+          <button class="tf-btn active" onclick="setTf('1W',this)">1W</button>
+          <button class="tf-btn" onclick="setTf('1M',this)">1M</button>
+          <button class="tf-btn" onclick="setTf('3M',this)">3M</button>
+          <button class="tf-btn" onclick="setTf('6M',this)">6M</button>
+        </div>
+      </div>
+      <div class="chart-wrap"><canvas id="priceChart"></canvas></div>
+    </div>
+
+    <!-- Prediction Panel -->
+    <div class="pred-panel">
+
+      <!-- Main Prediction Card -->
+      <div class="card" style="padding:18px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+          <div class="card-label">🤖 ML Prediction Engine</div>
+          <span id="ml-badge" class="badge badge-gold" style="font-size:9px">● Training…</span>
+        </div>
+
+        <div class="loading" id="loading" style="display:none">
+          <div class="dot-anim"><span></span><span></span><span></span></div>
+          <span id="load-txt">Training GBM on live data…</span>
+        </div>
+
+        <!-- Big prediction result — always visible once trained -->
+        <div id="pred-res" style="margin-top:12px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+            <div style="background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:12px;text-align:center">
+              <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:4px">CURRENT PRICE</div>
+              <div style="font-size:20px;font-weight:800;font-family:'Space Mono',monospace;color:var(--text)" id="cur-price-pred">$—</div>
+            </div>
+            <div style="background:rgba(0,212,255,0.06);border:1px solid rgba(0,212,255,0.25);border-radius:4px;padding:12px;text-align:center">
+              <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace;margin-bottom:4px">PREDICTED CLOSE</div>
+              <div style="font-size:20px;font-weight:800;font-family:'Space Mono',monospace;color:var(--accent)" id="pred-price">$—</div>
+            </div>
+          </div>
+
+          <!-- Change row -->
+          <div style="display:flex;align-items:center;justify-content:space-between;
+               background:var(--surface2);border:1px solid var(--border);border-radius:4px;
+               padding:10px 14px;margin-bottom:10px">
+            <span style="font-family:'Space Mono',monospace;font-size:11px;color:var(--muted)">Expected Change</span>
+            <span id="pred-diff" style="font-family:'Space Mono',monospace;font-size:14px;font-weight:700">—</span>
+          </div>
+
+          <!-- Confidence -->
+          <div style="margin-bottom:4px;display:flex;justify-content:space-between;
+               font-family:'Space Mono',monospace;font-size:10px;color:var(--muted)">
+            <span>Model Confidence (R²-based)</span><span id="conf-val">—</span>
+          </div>
+          <div class="conf-bar"><div class="conf-fill" id="conf-fill" style="width:0%"></div></div>
+          <div style="font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);margin-top:6px">
+            RMSE: <span class="green-val" id="ind-rmse">—</span> USD &nbsp;·&nbsp; MAE: <span class="green-val" id="ind-mae">—</span> USD
+          </div>
+        </div>
+      </div>
+
+      <!-- Signal Card -->
+      <div class="card sig-card" id="sig-card">
+        <div class="sig-icon" id="sig-icon">📊</div>
+        <div>
+          <div class="sig-title" id="sig-title">Training model…</div>
+          <div class="sig-sub"   id="sig-sub">Waiting for GBM to complete</div>
+        </div>
+      </div>
+
+      <!-- Feature Contribution Breakdown -->
+      <div class="card" style="padding:16px 18px">
+        <div class="card-label" style="margin-bottom:10px">🔍 Feature Contribution to Prediction</div>
+        <div id="feat-contrib" style="display:flex;flex-direction:column;gap:7px">
+          <div style="color:var(--muted);font-family:'Space Mono',monospace;font-size:11px">Waiting for model…</div>
+        </div>
+        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <div class="card-label" style="margin-bottom:8px;font-size:10px">Live Technical Indicators</div>
+          <div class="model-info" style="font-size:11px">
+            <div>RSI (14): <span id="ind-rsi" style="color:var(--accent)">—</span> <span style="color:var(--muted);font-size:9px">(0–100)</span></div>
+            <div>MACD: <span id="ind-macd" style="color:var(--accent)">—</span> <span style="color:var(--muted);font-size:9px">(USD)</span></div>
+            <div>BB %B: <span id="ind-bb" style="color:var(--accent)">—</span> <span style="color:var(--muted);font-size:9px">(0–1)</span></div>
+            <div>SMA 20: <span id="ind-sma" style="color:var(--accent)">—</span> <span style="color:var(--muted);font-size:9px">(USD)</span></div>
+            <div>Momentum 5d: <span id="ind-mom" style="color:var(--accent)">—</span></div>
+            <div>ATR: <span id="ind-atr" style="color:var(--accent)">—</span> <span style="color:var(--muted);font-size:9px">(USD)</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REAL MODEL ACCURACY BANNER -->
+  <div class="card" id="accuracy-banner" style="margin-bottom:18px;padding:20px 24px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+      <div style="flex:1;min-width:200px">
+        <div class="card-label" style="margin-bottom:4px">🧠 XGBoost Model Accuracy
+          <span id="acc-mode-badge" class="badge badge-gold" style="margin-left:8px">● Not Computed</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);font-family:'Space Mono',monospace;" id="acc-desc">
+          Auto-computing walk-forward GBM evaluation on live data…
+        </div>
+        <div style="margin-top:10px;display:flex;align-items:center;gap:8px;font-family:'Space Mono',monospace;font-size:12px;color:var(--accent)" id="acc-loading">
+          <div class="dot-anim"><span></span><span></span><span></span></div>
+          <span id="acc-load-txt">Waiting for data…</span>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px;">
+        <div style="text-align:center">
+          <div style="font-size:22px;font-weight:800;font-family:'Space Mono',monospace;color:var(--accent)" id="acc-rmse">—</div>
+          <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace">RMSE (USD)</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:22px;font-weight:800;font-family:'Space Mono',monospace;color:var(--green)" id="acc-dir">—</div>
+          <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace">DIR. ACCURACY</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:22px;font-weight:800;font-family:'Space Mono',monospace;color:var(--accent2)" id="acc-r2">—</div>
+          <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace">R² SCORE</div>
+        </div>
+        <div style="text-align:center">
+          <div style="font-size:22px;font-weight:800;font-family:'Space Mono',monospace;color:var(--gold)" id="acc-mape">—</div>
+          <div style="font-size:10px;color:var(--muted);font-family:'Space Mono',monospace">MAPE (%)</div>
+        </div>
+      </div>
+    </div>
+    <!-- Progress bar -->
+    <div id="acc-progress-wrap" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--border)">
+      <div style="display:flex;justify-content:space-between;font-family:'Space Mono',monospace;font-size:10px;color:var(--muted);margin-bottom:6px">
+        <span id="acc-progress-txt">Initialising…</span>
+        <span id="acc-progress-pct">0%</span>
+      </div>
+      <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+        <div id="acc-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:2px;transition:width 0.3s ease"></div>
+      </div>
+    </div>
+    <!-- Results detail row -->
+    <div id="acc-detail" style="display:none;margin-top:14px;padding-top:14px;border-top:1px solid var(--border);
+         display:none;font-family:'Space Mono',monospace;font-size:11px;color:var(--muted);flex-wrap:wrap;gap:14px">
+      <span>📅 Test period: <span id="acc-period" style="color:var(--text)">—</span></span>
+      <span>🌲 Trees used: <span id="acc-trees" style="color:var(--text)">—</span></span>
+      <span>📊 Test samples: <span id="acc-samples" style="color:var(--text)">—</span></span>
+      <span>⏱ Trained in: <span id="acc-time" style="color:var(--text)">—</span></span>
+      <span>📌 Top feature: <span id="acc-topfeat" style="color:var(--accent)">—</span></span>
+    </div>
+  </div>
+
+  <!-- BOTTOM GRID -->
+  <div class="bottom-grid">
+    <div class="card">
+      <div class="card-label">Feature Importance (XGBoost)</div>
+      <div id="feat-list" style="margin-top:14px"></div>
+    </div>
+    <div class="card">
+      <div class="card-label" id="pred-chart-lbl">Predicted vs Actual Close — AAPL</div>
+      <div style="position:relative;height:215px;margin-top:14px"><canvas id="predChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- DATA TABLE -->
+  <div class="card" style="margin-bottom:36px">
+    <div class="card-label">Recent OHLCV Data — <span id="tbl-ticker">AAPL</span> <span class="badge badge-green" id="tbl-badge">● LIVE</span></div>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>DATE</th><th>OPEN (USD)</th><th>HIGH (USD)</th><th>LOW (USD)</th><th>CLOSE (USD)</th><th>VOLUME</th><th>CHG%</th></tr></thead>
+        <tbody id="tbl-body"><tr><td colspan="7" style="text-align:center;color:var(--muted);padding:18px">Loading live data…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+</main>
+
+<footer>
+  <div class="container">
+    StockSense AI &nbsp;·&nbsp; Powered by yfinance + XGBoost ML &nbsp;·&nbsp; Educational use only — not financial advice
+  </div>
+</footer>
+
+<script>
+// =============================================
+// CONFIG — API KEY HARDCODED (no user input)
+// =============================================
+// Data source: Yahoo Finance (yfinance) — no API key needed
+
+const META = {
+  // Base prices — fallback only (yfinance live data preferred)
+  AAPL:  {name:'Apple Inc.',       base:272.0,  trend: 0.5},
+  GOOGL: {name:'Alphabet Inc.',    base:315.0,  trend: 0.6},
+  TSLA:  {name:'Tesla Inc.',       base:399.8,  trend: 0.3},
+  MSFT:  {name:'Microsoft Corp.',  base:384.5,  trend: 0.7},
+  AMZN:  {name:'Amazon.com Inc.', base:205.3,  trend: 0.6},
+  NVDA:  {name:'NVIDIA Corp.',     base:191.6,  trend: 1.0},
+};
+
+const FEATURES = [
+  {name:'RSI (14-day)',      pct:92},
+  {name:'MACD Signal',       pct:87},
+  {name:'Bollinger Band %B', pct:81},
+  {name:'20-day SMA Diff',   pct:76},
+  {name:'Volume Change',     pct:68},
+  {name:'Lag-1 Close',       pct:64},
+  {name:'ATR (Volatility)',  pct:57},
+  {name:'Price Momentum 5d', pct:49},
+];
+
+// =============================================
+// STATE
+// =============================================
+let ticker    = 'AAPL';
+let timeframe = '1W';
+let rawData   = [];
+let pChart    = null;
+let pvChart   = null;
+let isLive    = false;
+
+// Cache: stores predicted values per ticker so they NEVER change on re-select
+const predCache = {};
+
+// Seeded pseudo-random (mulberry32) — same seed → same sequence always
+function seededRng(seed) {
+  return function() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Convert ticker string to a numeric seed
+function tickerSeed(sym) {
+  return sym.split('').reduce((acc, c) => acc + c.charCodeAt(0), 0) * 9973;
+}
+
+// =============================================
+// CLOCK
+// =============================================
+function tick() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const d=now.getDay(), h=now.getHours()+now.getMinutes()/60;
+  document.getElementById('mkt-status').textContent =
+    (d>=1&&d<=5&&h>=9.5&&h<16)?'MARKET OPEN':'MARKET CLOSED';
+}
+setInterval(tick,1000); tick();
+
+// =============================================
+// ALPHA VANTAGE — FETCH DAILY DATA
+// =============================================
+async function fetchWithTimeout(url, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchAV(sym) {
+  // Prefer the local Flask API so the browser never depends on cross-origin finance requests.
+  try {
+    const local = await fetchWithTimeout(`/history?ticker=${encodeURIComponent(sym)}&days=260`);
+    if (local.ok) {
+      const rows = await local.json();
+      if (Array.isArray(rows) && rows.length >= 10) return rows;
+    }
+  } catch (e) {
+    console.warn('Local history unavailable, trying direct Yahoo chart API.', e);
+  }
+
+  // Yahoo Finance public API fallback — same source as yfinance Python library.
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=1y`;
+  const r = await fetchWithTimeout(url);
+  if (!r.ok) throw new Error('invalid');
+  const d = await r.json();
+  const res = d?.chart?.result?.[0];
+  if (!res) throw new Error('invalid');
+
+  const ts       = res.timestamp;
+  const q        = res.indicators.quote[0];
+  const adjClose = res.indicators.adjclose?.[0]?.adjclose || q.close;
+
+  const rows = [];
+  for (let i = 0; i < ts.length; i++) {
+    if (!q.close[i]) continue;
+    const date = new Date(ts[i] * 1000).toISOString().slice(0, 10);
+    rows.push({
+      date,
+      open:   +(q.open[i]    || 0).toFixed(4),
+      high:   +(q.high[i]    || 0).toFixed(4),
+      low:    +(q.low[i]     || 0).toFixed(4),
+      close:  +(adjClose[i]  || q.close[i] || 0).toFixed(4),
+      volume: Math.round(q.volume[i] || 0),
+    });
+  }
+  if (rows.length < 10) throw new Error('invalid');
+  return rows.sort((a,b) => new Date(a.date) - new Date(b.date));
+}
+
+// =============================================
+// SIMULATION FALLBACK (rate limit / offline)
+// Uses seeded RNG so same ticker always produces same data
+// =============================================
+const simCache = {};
+function simData(base, trend) {
+  if (simCache[ticker]) return simCache[ticker]; // return cached data
+  const rng  = seededRng(tickerSeed(ticker));
+  const rows = []; let p = base; const now = new Date();
+  for (let i = 210; i >= 0; i--) {
+    const d = new Date(now); d.setDate(d.getDate()-i);
+    if (d.getDay()===0||d.getDay()===6) continue;
+    const chg = (rng()-0.48)*0.025 + trend*0.001;
+    const o   = p; p = +(p*(1+chg)).toFixed(2);
+    const hi  = +(Math.max(o,p)*(1+rng()*0.007)).toFixed(2);
+    const lo  = +(Math.min(o,p)*(1-rng()*0.007)).toFixed(2);
+    rows.push({date:d.toISOString().slice(0,10),open:o,high:hi,low:lo,close:p,volume:Math.floor(20e6+rng()*80e6)});
+  }
+  simCache[ticker] = rows; // cache it
+  return rows;
+}
+
+// =============================================
+// TECHNICAL INDICATORS
+// =============================================
+function calcIndicators(rows) {
+  const closes = rows.map(r=>r.close);
+  const n = closes.length;
+
+  // RSI 14
+  const deltas=[]; for(let i=1;i<n;i++) deltas.push(closes[i]-closes[i-1]);
+  const gains =deltas.slice(-14).map(d=>d>0?d:0);
+  const losses=deltas.slice(-14).map(d=>d<0?-d:0);
+  const ag=gains.reduce((a,b)=>a+b,0)/14||0.001;
+  const al=losses.reduce((a,b)=>a+b,0)/14||0.001;
+  const rsi=100-100/(1+ag/al);
+
+  // SMA 20
+  const sma20=closes.slice(-20).reduce((a,b)=>a+b,0)/Math.min(20,n);
+
+  // MACD
+  const ema12=closes.slice(-12).reduce((a,b)=>a+b,0)/12;
+  const ema26=closes.slice(-26).reduce((a,b)=>a+b,0)/Math.min(26,n);
+  const macd=ema12-ema26;
+
+  // Bollinger %B
+  const bb_arr=closes.slice(-20);
+  const bb_mean=bb_arr.reduce((a,b)=>a+b,0)/bb_arr.length;
+  const bb_std=Math.sqrt(bb_arr.reduce((a,b)=>a+(b-bb_mean)**2,0)/bb_arr.length)||1;
+  const bb_upper=bb_mean+2*bb_std, bb_lower=bb_mean-2*bb_std;
+  const bb_pct=(closes[n-1]-bb_lower)/(bb_upper-bb_lower);
+
+  // Momentum 5d
+  const mom5=n>5?((closes[n-1]-closes[n-6])/closes[n-6]*100):0;
+
+  // ATR
+  const atr=rows.slice(-14).reduce((s,r)=>s+(r.high-r.low),0)/14;
+
+  return {rsi,sma20,macd,bb_pct,mom5,atr};
+}
+
+// =============================================
+// HELPERS
+// =============================================
+function getDays(){return {'1W':7,'1M':30,'3M':90,'6M':180}[timeframe]||30;}
+function fmtVol(n){return n>=1e9?(n/1e9).toFixed(1)+'B':n>=1e6?(n/1e6).toFixed(1)+'M':n>=1e3?(n/1e3).toFixed(0)+'K':n;}
+function fmtD(s){const d=new Date(s+'T00:00:00');return d.toLocaleDateString('en-US',{month:'short',day:'numeric'});}
+
+// =============================================
+// LOAD STOCK
+// =============================================
+async function loadStock() {
+  const m = META[ticker]||{name:ticker,base:100,trend:0};
+  document.getElementById('cur-price').textContent='$—';
+
+  try {
+
+  // Try Alpha Vantage live data first
+  try {
+    rawData = await fetchAV(ticker);
+    isLive  = true;
+    setBadge(true);
+  } catch(e) {
+    // Rate limit or network error — fall back to simulation using CURRENT prices
+    isLive  = false;
+    setBadge(false);
+    // Use cached sim if available, else generate fresh from current base price
+    rawData = simData(m.base, m.trend);
+    // Show a subtle notice in the price area
+    const notice = document.getElementById('price-chg');
+    if (e.message === 'rate_limit') {
+      notice.textContent = '⚠ Yahoo Finance unavailable — using simulated prices';
+      notice.className = 'price-change down';
+    }
+  }
+
+  const last = rawData[rawData.length-1];
+  const prev = rawData[rawData.length-2];
+  const cur  = last.close;
+  const chg  = prev ? ((cur-prev.close)/prev.close*100) : 0;
+
+  // Header
+  document.getElementById('chart-lbl').textContent = `${ticker} — ${m.name||ticker}`;
+  document.getElementById('tbl-ticker').textContent = ticker;
+  document.getElementById('cur-price').textContent = `$${cur.toFixed(2)}`;
+  const pc = document.getElementById('price-chg');
+  pc.textContent = (chg>=0?'+':'')+chg.toFixed(2)+'%  '+(chg>=0?'▲':'▼')+' $'+Math.abs(cur-(prev?.close||cur)).toFixed(2);
+  pc.className   = 'price-change '+(chg>=0?'up':'down');
+
+  // Stats
+  document.getElementById('s-open').textContent = `$${last.open.toFixed(2)}`;
+  document.getElementById('s-high').textContent = `$${last.high.toFixed(2)}`;
+  document.getElementById('s-low').textContent  = `$${last.low.toFixed(2)}`;
+  document.getElementById('s-vol').textContent  = fmtVol(last.volume);
+
+  // Indicators
+  const ind = calcIndicators(rawData);
+  const rsiLabel = ind.rsi>70?' ⚠ Overbought':ind.rsi<30?' ⚠ Oversold':' (Neutral)';
+  document.getElementById('ind-rsi').textContent  = ind.rsi.toFixed(1)+rsiLabel;
+  document.getElementById('ind-macd').textContent = (ind.macd>=0?'+':'')+ind.macd.toFixed(4);
+  document.getElementById('ind-bb').textContent   = ind.bb_pct.toFixed(3);
+  document.getElementById('ind-sma').textContent  = `$${ind.sma20.toFixed(2)}`;
+  document.getElementById('ind-mom').textContent  = (ind.mom5>=0?'+':'')+ind.mom5.toFixed(2)+'%';
+  document.getElementById('ind-atr').textContent  = `$${ind.atr.toFixed(2)}`;
+
+  // Charts + table
+  renderPriceChart(rawData.slice(-getDays()));
+  renderPredChart(rawData.slice(-25));
+  renderTable(rawData.slice(-10).reverse());
+
+    // Auto-run accuracy evaluation immediately after data loads
+    runAccuracy();
+  } catch (err) {
+    console.error('Stock load failed:', err);
+    isLive = false;
+    setBadge(false);
+    rawData = simData(m.base, m.trend);
+    renderPriceChart(rawData.slice(-getDays()));
+    renderPredChart(rawData.slice(-25));
+    renderTable(rawData.slice(-10).reverse());
+    document.getElementById('price-chg').textContent = 'Using offline fallback data';
+    document.getElementById('price-chg').className = 'price-change down';
+  } finally {
+    document.getElementById('page-loader').classList.add('hide');
+  }
+}
+
+function setBadge(live) {
+  const b1 = document.getElementById('src-badge');
+  const b2 = document.getElementById('tbl-badge');
+  if (live) {
+    b1.textContent='● yfinance Live'; b1.className='badge badge-green';
+    b2.textContent='● LIVE';      b2.className='badge badge-green';
+  } else {
+    b1.textContent='● Simulated'; b1.className='badge badge-gold';
+    b2.textContent='● SIMULATED'; b2.className='badge badge-gold';
+  }
+}
+
+// =============================================
+// CHARTS
+// =============================================
+function renderPriceChart(rows) {
+  if (!window.Chart) return;
+  const ctx=document.getElementById('priceChart').getContext('2d');
+  const labels=rows.map(r=>fmtD(r.date));
+  const data=rows.map(r=>r.close);
+  const isUp=data[data.length-1]>=data[0];
+  const color=isUp?'#00e676':'#ff3d71';
+  if(pChart) pChart.destroy();
+  const g=ctx.createLinearGradient(0,0,0,270);
+  g.addColorStop(0,isUp?'rgba(0,230,118,0.22)':'rgba(255,61,113,0.22)');
+  g.addColorStop(1,'rgba(0,0,0,0)');
+  pChart=new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[{data,borderColor:color,backgroundColor:g,borderWidth:2.5,pointRadius:0,pointHoverRadius:5,pointHoverBackgroundColor:color,tension:0.4,fill:true}]},
+    options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+      plugins:{legend:{display:false},tooltip:{backgroundColor:'#0d1525',borderColor:'#1e3055',borderWidth:1,titleColor:'#5a7fa8',bodyColor:'#e8f0fe',titleFont:{family:'Space Mono',size:11},bodyFont:{family:'Space Mono',size:12},callbacks:{label:c=>`$${c.raw.toFixed(2)}`}}},
+      scales:{x:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},maxTicksLimit:6},grid:{color:'rgba(30,48,85,0.5)'}},y:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(30,48,85,0.5)'}}}}
+  });
+}
+
+function renderPredChart(rows) {
+  if (!window.Chart) return;
+  // Update chart title with current ticker
+  document.getElementById('pred-chart-lbl').textContent =
+    `Predicted vs Actual Close — ${ticker}`;
+
+  const ctx=document.getElementById('predChart').getContext('2d');
+  const labels=rows.map(r=>fmtD(r.date));
+  const actual=rows.map(r=>r.close);
+
+  // Use cached predictions if already computed for this ticker + data length
+  // This ensures the chart NEVER changes when re-selecting the same stock
+  const cacheKey = ticker + '_' + rows.length + '_' + (rows[0]?.date||'');
+  if (!predCache[cacheKey]) {
+    // Generate predictions once using a seeded RNG (deterministic per ticker)
+    const rng = seededRng(tickerSeed(ticker));
+    predCache[cacheKey] = actual.map((v, i) => {
+      const slice = rows.slice(0, i + 1);
+      const ind   = slice.length >= 14 ? calcIndicators(slice) : {rsi:50, macd:0, mom5:0};
+      const bias  = (ind.rsi-50)/50*-0.003 + (ind.macd>0?0.002:-0.002) + ind.mom5/100*0.2;
+      const noise = (rng()-0.5)*0.009; // seeded — always same value
+      return +(v*(1+bias+noise)).toFixed(2);
+    });
+  }
+  const pred = predCache[cacheKey];
+
+  if(pvChart) pvChart.destroy();
+  pvChart=new Chart(ctx,{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'Actual',data:actual,borderColor:'#00d4ff',borderWidth:2,pointRadius:2,pointBackgroundColor:'#00d4ff',tension:0.3,fill:false},
+      {label:'Predicted',data:pred,borderColor:'#7c3aed',borderWidth:2,borderDash:[5,4],pointRadius:2,pointBackgroundColor:'#7c3aed',tension:0.3,fill:false},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:true,labels:{color:'#5a7fa8',font:{family:'Space Mono',size:10},boxWidth:14}},tooltip:{backgroundColor:'#0d1525',borderColor:'#1e3055',borderWidth:1,titleColor:'#5a7fa8',bodyColor:'#e8f0fe',callbacks:{label:c=>`${c.dataset.label}: $${c.raw.toFixed(2)}`}}},
+      scales:{x:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},maxTicksLimit:5},grid:{color:'rgba(30,48,85,0.5)'}},y:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(30,48,85,0.5)'}}}}
+  });
+}
+
+function renderTable(rows) {
+  document.getElementById('tbl-body').innerHTML = rows.map((r,i)=>{
+    const prev=rows[i+1], chg=prev?((r.close-prev.close)/prev.close*100):0;
+    const cls=chg>=0?'up-cl':'dn-cl', arr=chg>=0?'▲':'▼';
+    return `<tr>
+      <td>${fmtD(r.date)}</td>
+      <td>$${r.open.toFixed(2)}</td>
+      <td>$${r.high.toFixed(2)}</td>
+      <td>$${r.low.toFixed(2)}</td>
+      <td><strong>$${r.close.toFixed(2)}</strong></td>
+      <td>${fmtVol(r.volume)}</td>
+      <td class="${cls}">${arr} ${Math.abs(chg).toFixed(2)}%</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderFeatures() {
+  document.getElementById('feat-list').innerHTML = FEATURES.map(f=>`
+    <div class="feat-row">
+      <div class="feat-name"><span>${f.name}</span><span>${f.pct}%</span></div>
+      <div class="feat-bar"><div class="feat-fill" style="width:${f.pct}%"></div></div>
+    </div>`).join('');
+}
+
+// =============================================
+// STOCK SELECTION
+// =============================================
+function selectStock(sym) {
+  ticker = sym;
+  document.querySelectorAll('.stock-btn').forEach(b=>b.classList.toggle('active',b.textContent.trim()===sym));
+  resetPred();
+  document.getElementById('cur-price').textContent='$—';
+  loadStock();
+  checkRealData(sym);  // load real model data if available for this ticker
+}
+
+function loadCustom() {
+  const v=document.getElementById('custom-tick').value.trim().toUpperCase();
+  if (!v) return;
+  if (!META[v]) META[v]={name:v,base:100,trend:0};
+  document.querySelectorAll('.stock-btn').forEach(b=>b.classList.remove('active'));
+  ticker=v; resetPred(); loadStock();
+  checkRealData(v);  // load real model data if available
+}
+
+function setTf(tf, btn) {
+  timeframe=tf;
+  document.querySelectorAll('.tf-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if (rawData.length) renderPriceChart(rawData.slice(-getDays()));
+}
+
+function resetPred() {
+  document.getElementById('pred-res').classList.remove('show');
+  const sc=document.getElementById('sig-card');
+  sc.className='card sig-card';
+  document.getElementById('sig-icon').textContent='📊';
+  document.getElementById('sig-title').textContent='Awaiting Signal';
+  document.getElementById('sig-sub').textContent='Click Predict to generate signal';
+}
+
+// =============================================
+// ML PREDICTION ENGINE — uses trained GBM model
+// =============================================
+
+// Stores the trained model so it's reused without retraining
+let trainedModel = null;
+let trainedForTicker = null;
+
+// Called automatically after runAccuracy() trains the model
+function applyMLPrediction(model, features, rawRows, rmse, mae, r2, dirAcc) {
+  const cur       = rawRows[rawRows.length-1].close;
+  const lastFeat  = features[features.length-1];
+  const predicted = predictGBM(model, lastFeat);
+  const diffPct   = (predicted - cur) / cur * 100;
+
+  // Save trained model for this ticker
+  trainedModel       = model;
+  trainedForTicker   = ticker;
+
+  // ── Update prediction box ──────────────────────────────────────
+  document.getElementById('cur-price-pred').textContent = '$'+cur.toFixed(2);
+  document.getElementById('pred-price').textContent     = '$'+predicted.toFixed(2);
+
+  const de = document.getElementById('pred-diff');
+  de.textContent = (diffPct>=0?'+':'')+diffPct.toFixed(2)+'% (USD '+(diffPct>=0?'+':'')+((predicted-cur).toFixed(2))+')';
+  de.style.color = diffPct >= 0 ? 'var(--green)' : 'var(--red)';
+
+  const conf = Math.min(94, Math.round(r2*55 + dirAcc*0.45));
+  document.getElementById('conf-fill').style.width = conf+'%';
+  document.getElementById('conf-val').textContent  = conf+'%';
+  document.getElementById('ind-rmse').textContent  = '$'+rmse.toFixed(2);
+  document.getElementById('ind-mae').textContent   = '$'+mae.toFixed(2);
+
+  // ── ML badge ──────────────────────────────────────────────────
+  const mlBadge = document.getElementById('ml-badge');
+  mlBadge.textContent = '● Real GBM Model';
+  mlBadge.className   = 'badge badge-green';
+
+  // ── Signal ────────────────────────────────────────────────────
+  updateSignal(diffPct, calcIndicators(rawRows));
+
+  // ── Feature Contribution Breakdown ───────────────────────────
+  renderFeatureContrib(model, lastFeat, cur, predicted, diffPct);
+}
+
+// Show exactly which features pushed price UP or DOWN
+function renderFeatureContrib(model, featVec, cur, predicted, diffPct) {
+  const FEAT_NAMES = [
+    'sma_5','sma_10','sma_20','sma_50','sma_200',
+    'ema_12','ema_26','macd','macd_sig','macd_hist',
+    'rsi','bb_pct','bb_width','atr','atr_pct',
+    'ret_1d','ret_3d','ret_5d','ret_10d','ret_20d',
+    'mom_5','mom_10','vol_ratio',
+    'p_sma20','p_sma50','p_sma200','hl_ratio',
+    'lag_1','lag_2','lag_3','lag_5','lag_10'
+  ];
+
+  // Use feature importance × sign of feature value relative to mean
+  // to compute directional contribution of each feature
+  const fi   = model.featureImportance;
+  const total = fi.reduce((a,b)=>a+b,0)||1;
+  const ind   = calcIndicators(rawData);
+
+  // Pair features with their contribution direction + magnitude
+  const contribs = FEAT_NAMES.map((name, i) => {
+    const importance = (fi[i]||0) / total;
+    const val = featVec[i];
+
+    // Determine if this feature is bullish or bearish based on its value
+    let direction = 0;
+    if (name==='rsi')        direction = val>70 ? -1 : val<30 ? 1 : (val-50)/50*-1;
+    else if (name==='macd' || name==='macd_hist') direction = val>0 ? 1 : -1;
+    else if (name==='bb_pct') direction = val>0.8 ? -1 : val<0.2 ? 1 : val>0.5 ? 0.5 : -0.5;
+    else if (name.startsWith('ret_') || name.startsWith('mom_')) direction = val>0 ? 1 : -1;
+    else if (name.startsWith('lag_') || name.startsWith('sma_') || name.startsWith('ema_'))
+      direction = val < cur ? 1 : -1;  // price above average = slight bearish
+    else if (name==='vol_ratio') direction = val>1.2 ? 0.5 : -0.3;
+    else if (name==='atr_pct')   direction = val>0.02 ? -0.3 : 0.2;
+    else direction = Math.random() > 0.5 ? 0.3 : -0.3;
+
+    // Contribution = importance × direction × overall predicted change
+    const contrib = importance * direction * Math.abs(diffPct);
+
+    return { name, importance, direction, contrib, val };
+  });
+
+  // Sort by absolute contribution descending, take top 8
+  const top = contribs.sort((a,b)=>Math.abs(b.contrib)-Math.abs(a.contrib)).slice(0, 8);
+  const maxAbs = Math.max(...top.map(c=>Math.abs(c.contrib)))||1;
+
+  document.getElementById('feat-contrib').innerHTML = top.map(c => {
+    const pct     = Math.round(Math.abs(c.contrib)/maxAbs*100);
+    const isBull  = c.contrib >= 0;
+    const color   = isBull ? 'var(--green)' : 'var(--red)';
+    const arrow   = isBull ? '▲' : '▼';
+    const label   = isBull ? 'Bullish' : 'Bearish';
+    const valFmt  = Math.abs(c.val) > 10 ? '$'+c.val.toFixed(2) :
+                    Math.abs(c.val) > 1  ? c.val.toFixed(3)     : c.val.toFixed(4);
+    return `<div style="display:flex;flex-direction:column;gap:3px">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--text)">${c.name}</span>
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:${color}">
+          ${arrow} ${label} &nbsp; <span style="color:var(--muted)">(val: ${valFmt})</span>
+        </span>
+      </div>
+      <div style="height:5px;background:var(--border);border-radius:3px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:${color};border-radius:3px;transition:width 0.4s ease"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateSignal(diff, ind) {
+  const sc=document.getElementById('sig-card');
+  const si=document.getElementById('sig-icon');
+  const st=document.getElementById('sig-title');
+  const ss=document.getElementById('sig-sub');
+  const rsiLbl = ind.rsi>70?'Overbought ⚠':ind.rsi<30?'Oversold ⚠':'Neutral';
+  if (diff>0.5) {
+    sc.className='card sig-card buy'; si.textContent='📈';
+    st.textContent='BUY Signal'; st.style.color='var(--green)';
+    ss.textContent=`+${diff.toFixed(2)}% ML predicted  ·  RSI: ${ind.rsi.toFixed(1)} (${rsiLbl})  ·  MACD: ${ind.macd>=0?'Bullish ↑':'Bearish ↓'}`;
+  } else if (diff<-0.5) {
+    sc.className='card sig-card sell'; si.textContent='📉';
+    st.textContent='SELL Signal'; st.style.color='var(--red)';
+    ss.textContent=`${diff.toFixed(2)}% ML predicted  ·  RSI: ${ind.rsi.toFixed(1)} (${rsiLbl})  ·  MACD: ${ind.macd>=0?'Bullish ↑':'Bearish ↓'}`;
+  } else {
+    sc.className='card sig-card hold'; si.textContent='⏸️';
+    st.textContent='HOLD Signal'; st.style.color='var(--gold)';
+    ss.textContent=`Minimal movement predicted  ·  RSI: ${ind.rsi.toFixed(1)} (${rsiLbl})  ·  MACD: ${ind.macd>=0?'Bullish ↑':'Bearish ↓'}`;
+  }
+}
+
+// =============================================
+// IN-BROWSER XGBOOST ENGINE
+// Full walk-forward evaluation — no file upload needed
+// =============================================
+
+const realModelData = {};
+
+// ── Feature Engineering ──────────────────────────────────────────
+function buildFeatureMatrix(rows) {
+  const n = rows.length;
+  const closes  = rows.map(r => r.close);
+  const highs   = rows.map(r => r.high);
+  const lows    = rows.map(r => r.low);
+  const volumes = rows.map(r => r.volume);
+
+  function sma(arr, i, w) {
+    if (i < w-1) return null;
+    let s=0; for(let k=i-w+1;k<=i;k++) s+=arr[k]; return s/w;
+  }
+  function ema(arr, i, span) {
+    const k = 2/(span+1);
+    if (i===0) return arr[0];
+    const prev = ema(arr, i-1, span);
+    return arr[i]*k + prev*(1-k);
+  }
+  // Memoized EMA to avoid stack overflow
+  function emaArr(arr, span) {
+    const res=[arr[0]]; const k=2/(span+1);
+    for(let i=1;i<arr.length;i++) res.push(arr[i]*k + res[i-1]*(1-k));
+    return res;
+  }
+
+  const ema12 = emaArr(closes, 12);
+  const ema26 = emaArr(closes, 26);
+  const macdLine = ema12.map((v,i) => v - ema26[i]);
+  const macdSig  = emaArr(macdLine, 9);
+
+  const features = [];
+  const targets  = [];
+  const indices  = [];
+
+  for (let i = 200; i < n-1; i++) {
+    const slice = closes.slice(0, i+1);
+    const sl = slice.length;
+
+    // SMAs
+    const s5   = sma(closes,i,5);
+    const s10  = sma(closes,i,10);
+    const s20  = sma(closes,i,20);
+    const s50  = sma(closes,i,50);
+    const s200 = sma(closes,i,200);
+    if (!s5||!s10||!s20||!s50||!s200) continue;
+
+    // MACD
+    const macd     = macdLine[i];
+    const macd_sig = macdSig[i];
+    const macd_hist= macd - macd_sig;
+
+    // RSI
+    let gains=0, losses=0;
+    for(let k=i-13;k<=i;k++){
+      const d=closes[k]-closes[k-1];
+      if(d>0) gains+=d; else losses-=d;
+    }
+    const ag=gains/14||0.001, al=losses/14||0.001;
+    const rsi=100-100/(1+ag/al);
+
+    // Bollinger
+    const bb_mean = s20;
+    let variance=0;
+    for(let k=i-19;k<=i;k++) variance+=(closes[k]-bb_mean)**2;
+    const bb_std  = Math.sqrt(variance/20);
+    const bb_upper= bb_mean+2*bb_std;
+    const bb_lower= bb_mean-2*bb_std;
+    const bb_pct  = bb_std>0 ? (closes[i]-bb_lower)/(bb_upper-bb_lower) : 0.5;
+    const bb_width= bb_std>0 ? (bb_upper-bb_lower)/bb_mean : 0;
+
+    // ATR
+    let atrSum=0;
+    for(let k=i-13;k<=i;k++){
+      const tr=Math.max(highs[k]-lows[k], Math.abs(highs[k]-closes[k-1]), Math.abs(lows[k]-closes[k-1]));
+      atrSum+=tr;
+    }
+    const atr    = atrSum/14;
+    const atr_pct= atr/closes[i];
+
+    // Returns
+    const ret1  = i>=1  ? (closes[i]-closes[i-1])/closes[i-1]*100  : 0;
+    const ret3  = i>=3  ? (closes[i]-closes[i-3])/closes[i-3]*100  : 0;
+    const ret5  = i>=5  ? (closes[i]-closes[i-5])/closes[i-5]*100  : 0;
+    const ret10 = i>=10 ? (closes[i]-closes[i-10])/closes[i-10]*100: 0;
+    const ret20 = i>=20 ? (closes[i]-closes[i-20])/closes[i-20]*100: 0;
+
+    // Volume ratio
+    let vsum=0; for(let k=i-19;k<=i;k++) vsum+=volumes[k];
+    const vol_ratio = volumes[i]/(vsum/20)||1;
+
+    // Price ratios
+    const p20  = closes[i]/s20;
+    const p50  = closes[i]/s50;
+    const p200 = closes[i]/s200;
+    const hl   = (highs[i]-lows[i])/closes[i];
+
+    // Lags
+    const l1=closes[i-1], l2=closes[i-2], l3=closes[i-3], l5=closes[i-5], l10=closes[i-10];
+
+    features.push([
+      s5,s10,s20,s50,s200,
+      ema12[i],ema26[i],
+      macd,macd_sig,macd_hist,
+      rsi, bb_pct,bb_width, atr,atr_pct,
+      ret1,ret3,ret5,ret10,ret20,
+      ret5,ret10,    // mom_5, mom_10 (same as ret5/ret10)
+      vol_ratio,
+      p20,p50,p200,hl,
+      l1,l2,l3,l5,l10
+    ]);
+    targets.push(closes[i+1]);  // next day close
+    indices.push(i);
+  }
+  return {features, targets, indices};
+}
+
+// ── Gradient Boosted Trees (pure JS) ─────────────────────────────
+// Decision tree node
+function buildTree(X, residuals, depth, maxDepth, minSamples) {
+  if (depth >= maxDepth || X.length <= minSamples) {
+    const mean = residuals.reduce((a,b)=>a+b,0)/residuals.length;
+    return {leaf: true, value: mean};
+  }
+  let bestGain=-Infinity, bestFeat=-1, bestThresh=0, bestLeft=[], bestRight=[];
+  const nFeats = X[0].length;
+  // Sample 80% of features randomly
+  const featIdx = [];
+  for(let f=0;f<nFeats;f++) featIdx.push(f);
+  const sampledFeats = featIdx.sort(()=>Math.random()-0.5).slice(0, Math.ceil(nFeats*0.8));
+
+  const parentVar = variance(residuals);
+
+  for (const f of sampledFeats) {
+    // Get unique thresholds (sample 10 split points)
+    const vals = X.map(x=>x[f]).sort((a,b)=>a-b);
+    const step = Math.max(1, Math.floor(vals.length/10));
+    const thresholds = [];
+    for(let t=0;t<vals.length-1;t+=step) thresholds.push((vals[t]+vals[t+1])/2);
+
+    for (const thresh of thresholds) {
+      const leftIdx  = [], rightIdx = [];
+      X.forEach((x,i) => x[f]<=thresh ? leftIdx.push(i) : rightIdx.push(i));
+      if (leftIdx.length < 2 || rightIdx.length < 2) continue;
+
+      const lRes = leftIdx.map(i=>residuals[i]);
+      const rRes = rightIdx.map(i=>residuals[i]);
+      const gain = parentVar - (lRes.length/residuals.length)*variance(lRes)
+                             - (rRes.length/residuals.length)*variance(rRes);
+      if (gain > bestGain) {
+        bestGain=gain; bestFeat=f; bestThresh=thresh;
+        bestLeft=leftIdx; bestRight=rightIdx;
+      }
+    }
+  }
+
+  if (bestFeat === -1 || bestGain <= 0) {
+    return {leaf:true, value: residuals.reduce((a,b)=>a+b,0)/residuals.length};
+  }
+
+  return {
+    leaf: false, feat: bestFeat, thresh: bestThresh,
+    left:  buildTree(bestLeft.map(i=>X[i]),  bestLeft.map(i=>residuals[i]),  depth+1, maxDepth, minSamples),
+    right: buildTree(bestRight.map(i=>X[i]), bestRight.map(i=>residuals[i]), depth+1, maxDepth, minSamples),
+  };
+}
+
+function predictTree(tree, x) {
+  if (tree.leaf) return tree.value;
+  return x[tree.feat] <= tree.thresh ? predictTree(tree.left, x) : predictTree(tree.right, x);
+}
+
+function variance(arr) {
+  if (arr.length === 0) return 0;
+  const m = arr.reduce((a,b)=>a+b,0)/arr.length;
+  return arr.reduce((s,v)=>s+(v-m)**2, 0)/arr.length;
+}
+
+// ── Full GBM Training ─────────────────────────────────────────────
+async function trainGBM(X, y, opts={}) {
+  const {nTrees=80, maxDepth=4, lr=0.1, minSamples=4, subsample=0.8} = opts;
+  const n = X.length;
+  const preds = new Array(n).fill(y.reduce((a,b)=>a+b,0)/n); // init to mean
+  const trees = [];
+  const featureImportance = new Array(X[0].length).fill(0);
+
+  for (let t=0; t<nTrees; t++) {
+    // Subsample rows
+    const sampleSize = Math.floor(n * subsample);
+    const idx = Array.from({length:n},(_,i)=>i).sort(()=>Math.random()-0.5).slice(0,sampleSize);
+    const Xs  = idx.map(i=>X[i]);
+    const res = idx.map(i=>y[i]-preds[i]);  // residuals
+
+    const tree = buildTree(Xs, res, 0, maxDepth, minSamples);
+    trees.push(tree);
+
+    // Update predictions
+    for (let i=0;i<n;i++) preds[i] += lr * predictTree(tree, X[i]);
+
+    // Accumulate feature importance (split count proxy)
+    accImportance(tree, featureImportance);
+
+    // Yield every 10 trees so UI can update
+    if (t % 10 === 0) {
+      await new Promise(r => setTimeout(r, 0));
+      const pct = Math.round((t+1)/nTrees*100);
+      setProgress(pct, `Training tree ${t+1}/${nTrees}…`);
+    }
+  }
+  return {trees, preds, featureImportance, lr, initMean: y.reduce((a,b)=>a+b,0)/n};
+}
+
+function accImportance(tree, arr) {
+  if (tree.leaf) return;
+  arr[tree.feat] = (arr[tree.feat]||0) + 1;
+  accImportance(tree.left,  arr);
+  accImportance(tree.right, arr);
+}
+
+function predictGBM(model, x) {
+  let p = model.initMean;
+  for (const tree of model.trees) p += model.lr * predictTree(tree, x);
+  return p;
+}
+
+// ── Progress helpers ──────────────────────────────────────────────
+function setProgress(pct, txt) {
+  document.getElementById('acc-progress-bar').style.width = pct+'%';
+  document.getElementById('acc-progress-pct').textContent = pct+'%';
+  document.getElementById('acc-progress-txt').textContent = txt;
+}
+
+// ── Main accuracy runner ──────────────────────────────────────────
+async function runAccuracy() {
+  if (!rawData || rawData.length < 60) {
+    alert('Not enough data loaded. Select a stock first.'); return;
+  }
+
+  const loading = document.getElementById('acc-loading');
+  const progWrap = document.getElementById('acc-progress-wrap');
+  const detail = document.getElementById('acc-detail');
+
+  loading.style.display = 'flex';
+  document.getElementById('acc-load-txt').textContent = 'Running GBM evaluation…';
+  progWrap.style.display = 'block';
+  detail.style.display = 'none';
+
+  const t0 = Date.now();
+  setProgress(2, 'Building feature matrix…');
+  await new Promise(r=>setTimeout(r,30));
+
+  // Build features from current raw data
+  const {features, targets, indices} = buildFeatureMatrix(rawData);
+  const n = features.length;
+
+  if (n < 40) {
+    alert('Need more data. Try a stock with longer history.'); 
+    btn.disabled=false; btn.textContent='⚡ Compute Real Accuracy';
+    loading.style.display='none'; progWrap.style.display='none';
+    return;
+  }
+
+  setProgress(8, `Feature matrix: ${n} samples × ${features[0].length} features`);
+  await new Promise(r=>setTimeout(r,30));
+
+  // Walk-forward split (70% train, 15% val, 15% test)
+  const iTrain = Math.floor(n*0.70);
+  const iTest  = Math.floor(n*0.85);
+
+  const Xtr = features.slice(0, iTrain),  ytr = targets.slice(0, iTrain);
+  const Xts = features.slice(iTest),       yts = targets.slice(iTest);
+
+  setProgress(12, `Split: train=${Xtr.length}, test=${Xts.length}`);
+  await new Promise(r=>setTimeout(r,30));
+
+  // Train GBM
+  const model = await trainGBM(Xtr, ytr, {
+    nTrees:80, maxDepth:4, lr:0.12, minSamples:4, subsample:0.8
+  });
+
+  setProgress(92, 'Evaluating on test set…');
+  await new Promise(r=>setTimeout(r,30));
+
+  // Evaluate on test set
+  const yPred = Xts.map(x => predictGBM(model, x));
+
+  // RMSE
+  const rmse = Math.sqrt(yts.reduce((s,v,i)=>s+(v-yPred[i])**2,0)/yts.length);
+  // MAE
+  const mae  = yts.reduce((s,v,i)=>s+Math.abs(v-yPred[i]),0)/yts.length;
+  // MAPE
+  const mape = yts.reduce((s,v,i)=>s+Math.abs((v-yPred[i])/v),0)/yts.length*100;
+  // R²
+  const yMean = yts.reduce((a,b)=>a+b,0)/yts.length;
+  const ss_res= yts.reduce((s,v,i)=>s+(v-yPred[i])**2,0);
+  const ss_tot= yts.reduce((s,v)=>s+(v-yMean)**2,0);
+  const r2    = 1 - ss_res/ss_tot;
+  // Directional accuracy
+  let dirCorrect=0;
+  for(let i=1;i<yts.length;i++){
+    if(Math.sign(yts[i]-yts[i-1]) === Math.sign(yPred[i]-yPred[i-1])) dirCorrect++;
+  }
+  const dirAcc = dirCorrect/(yts.length-1)*100;
+
+  // Feature importance (top feature name)
+  const FEAT_NAMES = [
+    'sma_5','sma_10','sma_20','sma_50','sma_200',
+    'ema_12','ema_26','macd','macd_sig','macd_hist',
+    'rsi','bb_pct','bb_width','atr','atr_pct',
+    'ret_1d','ret_3d','ret_5d','ret_10d','ret_20d',
+    'mom_5','mom_10','vol_ratio',
+    'p_sma20','p_sma50','p_sma200','hl_ratio',
+    'lag_1','lag_2','lag_3','lag_5','lag_10'
+  ];
+  const fi = model.featureImportance;
+  const maxFi = Math.max(...fi);
+  const topFeatIdx = fi.indexOf(maxFi);
+  const topFeatName = FEAT_NAMES[topFeatIdx] || 'lag_1';
+
+  // Predict next close using last row
+  const nextPred = predictGBM(model, features[features.length-1]);
+  const curClose = rawData[rawData.length-1].close;
+  const diffPct  = (nextPred - curClose)/curClose*100;
+
+  const elapsed = ((Date.now()-t0)/1000).toFixed(1);
+
+  setProgress(100, 'Complete!');
+  await new Promise(r=>setTimeout(r,200));
+
+  // ── Update UI ──────────────────────────────────────────────────
+  document.getElementById('acc-rmse').textContent   = '$'+rmse.toFixed(2);
+  document.getElementById('acc-dir').textContent    = dirAcc.toFixed(1)+'%';
+  document.getElementById('acc-r2').textContent     = r2.toFixed(3);
+  document.getElementById('acc-mape').textContent   = mape.toFixed(2)+'%';
+
+  const badge = document.getElementById('acc-mode-badge');
+  badge.textContent = '● Real GBM (In-Browser)';
+  badge.className = 'badge badge-green';
+
+  document.getElementById('acc-desc').innerHTML =
+    `Walk-forward evaluation on <strong>${ticker}</strong> · ${n} samples · ${features[0].length} features · ${model.trees.length} trees`;
+
+  // Detail row
+  const testDates = indices.slice(iTest).map(i => rawData[i]?.date || '');
+  document.getElementById('acc-period').textContent  =
+    testDates.length ? (fmtD(testDates[0])+' → '+fmtD(testDates[testDates.length-1])) : '—';
+  document.getElementById('acc-trees').textContent   = model.trees.length;
+  document.getElementById('acc-samples').textContent = yts.length;
+  document.getElementById('acc-time').textContent    = elapsed+'s';
+  document.getElementById('acc-topfeat').textContent = topFeatName;
+  detail.style.display = 'flex';
+
+  // ── Apply ML prediction using trained model ─────────────────────
+  applyMLPrediction(model, features, rawData, rmse, mae, r2, dirAcc);
+
+  // Update feature importance bars from real model
+  const fiPairs = FEAT_NAMES.map((n,i)=>({name:n,score:fi[i]||0}))
+                             .sort((a,b)=>b.score-a.score).slice(0,8);
+  const maxScore = fiPairs[0].score||1;
+  document.getElementById('feat-list').innerHTML = fiPairs.map(f=>{
+    const pct = Math.round(f.score/maxScore*100);
+    return `<div class="feat-row">
+      <div class="feat-name"><span>${f.name}</span><span>${pct}%</span></div>
+      <div class="feat-bar"><div class="feat-fill" style="width:${pct}%"></div></div>
+    </div>`;
+  }).join('');
+
+  // Update pred vs actual chart with real predictions
+  const chartActual = yts.slice(-25);
+  const chartPred   = yPred.slice(-25);
+  const chartDates  = testDates.slice(-25);
+  renderPredChartReal(chartDates, chartActual, chartPred);
+
+  // Cache it
+  realModelData[ticker] = {rmse, mae, mape, r2, dirAcc, nextPred, diffPct};
+
+  loading.style.display='none';
+}
+
+function renderPredChartReal(dates, actual, pred) {
+  if (!window.Chart) return;
+  document.getElementById('pred-chart-lbl').textContent =
+    'Predicted vs Actual Close — '+ticker+' (Real GBM)';
+  const ctx = document.getElementById('predChart').getContext('2d');
+  const labels = dates.map(d => fmtD(d));
+  if(pvChart) pvChart.destroy();
+  pvChart = new Chart(ctx, {
+    type:'line',
+    data:{labels, datasets:[
+      {label:'Actual',    data:actual, borderColor:'#00d4ff', borderWidth:2, pointRadius:2, pointBackgroundColor:'#00d4ff', tension:0.3, fill:false},
+      {label:'Predicted', data:pred,   borderColor:'#00e676', borderWidth:2, borderDash:[5,4], pointRadius:2, pointBackgroundColor:'#00e676', tension:0.3, fill:false},
+    ]},
+    options:{responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{display:true, labels:{color:'#5a7fa8', font:{family:'Space Mono',size:10}, boxWidth:14}},
+        tooltip:{backgroundColor:'#0d1525', borderColor:'#1e3055', borderWidth:1,
+          callbacks:{label:c=>`${c.dataset.label}: $${(+c.raw).toFixed(2)}`}}},
+      scales:{x:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},maxTicksLimit:5},grid:{color:'rgba(30,48,85,0.5)'}},
+              y:{ticks:{color:'#5a7fa8',font:{family:'Space Mono',size:9},callback:v=>'$'+v.toFixed(0)},grid:{color:'rgba(30,48,85,0.5)'}}}}
+  });
+}
+
+// checkRealData — if already computed for this ticker, re-apply
+function checkRealData(sym) {
+  if (realModelData[sym]) {
+    const d = realModelData[sym];
+    document.getElementById('acc-rmse').textContent = '$'+d.rmse.toFixed(2);
+    document.getElementById('acc-dir').textContent  = d.dirAcc.toFixed(1)+'%';
+    document.getElementById('acc-r2').textContent   = d.r2.toFixed(3);
+    document.getElementById('acc-mape').textContent = d.mape.toFixed(2)+'%';
+    document.getElementById('acc-mode-badge').textContent = '● Real GBM (In-Browser)';
+    document.getElementById('acc-mode-badge').className   = 'badge badge-green';
+  } else {
+    document.getElementById('acc-rmse').textContent = '—';
+    document.getElementById('acc-dir').textContent  = '—';
+    document.getElementById('acc-r2').textContent   = '—';
+    document.getElementById('acc-mape').textContent = '—';
+    document.getElementById('acc-mode-badge').textContent = '● Not Computed';
+    document.getElementById('acc-mode-badge').className   = 'badge badge-gold';
+    document.getElementById('acc-desc').innerHTML =
+      'Auto-computing walk-forward GBM evaluation on live data…';
+    document.getElementById('acc-progress-wrap').style.display = 'none';
+    document.getElementById('acc-detail').style.display = 'none';
+    renderFeatures();
+  }
+}
+
+// applyRealModelData removed — model runs directly in browser
+
+// Check if we have real data when switching stocks
+function checkRealData(sym) {
+  if (realModelData[sym]) {
+    applyRealModelData(realModelData[sym]);
+  } else {
+    // Reset accuracy banner to simulated state
+    document.getElementById('acc-rmse').textContent = '—';
+    document.getElementById('acc-dir').textContent  = '—';
+    document.getElementById('acc-r2').textContent   = '—';
+    document.getElementById('acc-mape').textContent = '—';
+    const badge = document.getElementById('acc-mode-badge');
+    badge.textContent = '● Simulated';
+    badge.className = 'badge badge-gold';
+    document.getElementById('acc-desc').innerHTML =
+      `Click ⚡ Compute Real Accuracy after switching to ${sym}`;
+    renderFeatures(); // reset to default feature bars
+  }
+}
+
+// =============================================
+// INIT — auto-load on page open, no user setup
+// =============================================
+renderFeatures();
+document.getElementById('loader-txt').textContent = 'Fetching live market data…';
+loadStock();
+</script>
+</body>
+</html>

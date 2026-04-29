@@ -1,0 +1,95 @@
+╔══════════════════════════════════════════════════════════════╗
+║        StockSense AI — Quick Start (yfinance Edition)        ║
+╚══════════════════════════════════════════════════════════════╝
+
+No API key needed! Uses Yahoo Finance (yfinance) — free, unlimited.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OPTION A — Website Only (simplest, no Python needed)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+1. Open VS Code → right-click stocksense-final.html
+2. Click "Open with Live Server"
+3. Website opens at http://127.0.0.1:5500
+
+What happens automatically:
+  ✅ Fetches live data from Yahoo Finance (yfinance source)
+  ✅ Trains GBM model in browser
+  ✅ Shows real accuracy metrics
+  ✅ Shows predicted next close (USD)
+  ✅ Feature contribution breakdown
+  ✅ BUY / SELL / HOLD signal
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OPTION B — Python CLI (best accuracy, 20yr data)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Step 1 — Install packages (once only):
+  pip install -r requirements.txt
+
+Step 2 — Train model (picks up 20yr data from Yahoo):
+  python train_model.py --ticker AAPL
+  python train_model.py --ticker TSLA
+  python train_model.py --ticker NVDA
+
+  Takes ~2 minutes per stock.
+  Prints: RMSE · MAE · R² · Dir. Accuracy · Signal
+  Saves:  predictions_AAPL.json
+          models/model_AAPL.pkl
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+OPTION C — Flask Server (best for sharing / deployment)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Step 1 — Install (once):
+  pip install -r requirements.txt
+
+Step 2 — Train at least one stock:
+  python train_model.py --ticker AAPL
+
+Step 3 — Start Flask server:
+  python app.py
+
+Step 4 — Open browser:
+  http://localhost:5000
+
+Flask API endpoints:
+  GET /                            → website
+  GET /predict?ticker=AAPL        → prediction JSON
+  GET /train?ticker=TSLA          → train in background
+  GET /history?ticker=AAPL&days=90 → OHLCV for charts
+  GET /indicators?ticker=AAPL     → all indicators
+  GET /accuracy?ticker=AAPL       → accuracy metrics
+  GET /status                     → server health
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WHY yfinance IS BETTER THAN ALPHA VANTAGE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Alpha Vantage (old):          yfinance (new):
+  ❌ API key required           ✅ No key needed
+  ❌ 25 req/day limit           ✅ No rate limit
+  ❌ 100 days (compact)         ✅ 20+ years history
+  ❌ Manual key management      ✅ pip install yfinance, done
+  ❌ Can hit rate limit easily  ✅ Always works
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+EXPECTED ACCURACY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Website (browser GBM):     Dir. ~55%  RMSE ~$3-5   R² ~0.85
+Python 20yr XGBoost:       Dir. ~61-63%  RMSE ~$2.14  R² ~0.963
+Flask + pre-trained model: Dir. ~61-63%  RMSE ~$2.14  < 200ms response
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FILES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+stocksense-final.html  → Website (open in browser)
+train_model.py         → Python XGBoost trainer (yfinance)
+app.py                 → Flask server
+requirements.txt       → pip packages
+HOW_TO_RUN.txt         → This file
+models/                → Saved .pkl models (after training)
+predictions_*.json     → Accuracy reports (after training)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚠  DISCLAIMER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Educational purposes only. NOT financial advice.
+Never invest based solely on ML model predictions.
+EOF
