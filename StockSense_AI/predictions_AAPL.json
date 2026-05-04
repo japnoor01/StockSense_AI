@@ -1,0 +1,71 @@
+{
+  "ticker": "AAPL",
+  "generated": "2026-05-04T14:53:04.477997",
+  "data_source": "yfinance (Yahoo Finance) \u2014 no API key required",
+  "model": "XGBoost Regressor",
+  "features": 32,
+  "prediction": {
+    "current_close_usd": 271.35,
+    "predicted_close_usd": 92.27,
+    "change_pct": -65.9945,
+    "signal": "SELL \ud83d\udcc9",
+    "as_of_date": "2026-04-30"
+  },
+  "indicators": {
+    "rsi": 61.64,
+    "macd_usd": 3.708,
+    "bb_pct": 0.7419,
+    "atr_usd": 5.91,
+    "sma20_usd": 265.15,
+    "mom_5d_pct": -0.76
+  },
+  "accuracy": {
+    "rmse_usd": 130.88,
+    "mae_usd": 126.85,
+    "mape_pct": 57.7,
+    "r2_score": -15.0096,
+    "dir_acc_pct": 53.59
+  },
+  "top_features": [
+    {
+      "name": "lag_3",
+      "score": 0.2902
+    },
+    {
+      "name": "sma_10",
+      "score": 0.1799
+    },
+    {
+      "name": "lag_1",
+      "score": 0.153
+    },
+    {
+      "name": "sma_5",
+      "score": 0.1527
+    },
+    {
+      "name": "lag_2",
+      "score": 0.1225
+    },
+    {
+      "name": "sma_20",
+      "score": 0.0417
+    },
+    {
+      "name": "ema_12",
+      "score": 0.0274
+    },
+    {
+      "name": "lag_5",
+      "score": 0.0107
+    },
+    {
+      "name": "sma_50",
+      "score": 0.0099
+    },
+    {
+      "name": "ema_26",
+      "score": 0.0059
+    }
+  ]
+}

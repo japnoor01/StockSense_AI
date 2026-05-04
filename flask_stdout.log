@@ -1,0 +1,14 @@
+
+====================================================
+  StockSense AI - Flask + yfinance Server
+====================================================
+
+Loading saved models from models/...
+  OK Loaded model: AAPL
+
+Loaded: ['AAPL']
+
+Starting server at http://127.0.0.1:5000
+
+ * Serving Flask app 'app'
+ * Debug mode: on
