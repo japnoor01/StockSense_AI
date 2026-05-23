@@ -83,6 +83,8 @@ def load_saved_models():
     for model_dir in model_dirs:
         for model_path in model_dir.glob("model_*.pkl"):
             ticker = model_path.stem.replace("model_","")
+            if ticker in models:
+                continue
             try:
                 models[ticker] = joblib.load(model_path)
                 print(f"  OK Loaded model: {ticker}")
@@ -238,10 +240,10 @@ def predict():
 
         # ── Accuracy metrics ───────────────────────────────────
         acc = accuracy.get(ticker, {})
-        conf= min(94, round(
+        conf = max(0, min(94, round(
             float(acc.get("r2_score",0.75))*55 +
             float(acc.get("dir_acc_pct",52))*0.45
-        ))
+        )))
 
         # ── Feature importance ─────────────────────────────────
         fi = []
